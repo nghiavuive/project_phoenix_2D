@@ -44,7 +44,7 @@ function startServer() {
     const hub = new Hub();
 
     wss.on("connection", (ws) => {
-      hub.join(ws);
+      // Không tự vào phòng nào cả — chờ client gửi quickJoin/createRoom/joinRoom
       ws.on("message", (raw) => hub.receive(ws, raw));
       ws.on("close", () => hub.leave(ws));
     });

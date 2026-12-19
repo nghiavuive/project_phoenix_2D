@@ -1,4 +1,5 @@
 import { Net } from "./net.js";
+import { Bloom } from "./bloom.js";
 
 const T = window.THREE;
 
@@ -6,12 +7,30 @@ const canvas = document.getElementById("view");
 const menu = document.getElementById("menu");
 const statusEl = document.getElementById("status");
 const nameInput = document.getElementById("name");
-const enterBtn = document.getElementById("enter");
+
+const screenHome = document.getElementById("screenHome");
+const screenCreate = document.getElementById("screenCreate");
+const screenJoin = document.getElementById("screenJoin");
+const btnQuick = document.getElementById("btnQuick");
+const btnShowCreate = document.getElementById("btnShowCreate");
+const btnShowJoin = document.getElementById("btnShowJoin");
+const btnBackFromCreate = document.getElementById("btnBackFromCreate");
+const btnBackFromJoin = document.getElementById("btnBackFromJoin");
+const btnCreate = document.getElementById("btnCreate");
+const btnJoin = document.getElementById("btnJoin");
+const joinCode = document.getElementById("joinCode");
+const gfxSelect = document.getElementById("gfxSelect");
+const modeCreateBtns = [document.getElementById("modeCreatePvp"), document.getElementById("modeCreateSurvival")];
+const modeJoinBtns = [document.getElementById("modeJoinPvp"), document.getElementById("modeJoinSurvival")];
+
 const hpBar = document.getElementById("hp-bar");
 const hpText = document.getElementById("hp-text");
 const scoreList = document.getElementById("scoreList");
 const killfeed = document.getElementById("killfeed");
 const deadBanner = document.getElementById("deadBanner");
+const waveBanner = document.getElementById("waveBanner");
+const roomTag = document.getElementById("roomTag");
+const weaponBar = document.getElementById("weaponBar");
 const touchControls = document.getElementById("touchControls");
 const joyBase = document.getElementById("joyBase");
 const joyStick = document.getElementById("joyStick");
@@ -20,10 +39,44 @@ const fireBtn = document.getElementById("fireBtn");
 
 const IS_TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 const net = new Net();
+let createMode = "pvp";
+let joinMode = "pvp";
+
+// ---------- Menu: chuyển màn hình ----------
+function showScreen(el) {
+  for (const s of [screenCreate, screenJoin]) s.classList.remove("show");
+  if (el) el.classList.add("show");
+  screenHome.style.display = el ? "none" : "block";
+}
+btnShowCreate.addEventListener("click", () => showScreen(screenCreate));
+btnShowJoin.addEventListener("click", () => showScreen(screenJoin));
+btnBackFromCreate.addEventListener("click", () => showScreen(null));
+btnBackFromJoin.addEventListener("click", () => showScreen(null));
+
+function wireModeRow(btns, setter) {
+  for (const b of btns) {
+    b.addEventListener("click", () => {
+      for (const o of btns) o.classList.remove("active");
+      b.classList.add("active");
+      setter(b.dataset.mode);
+    });
+  }
+}
+wireModeRow(modeCreateBtns, (m) => (createMode = m));
+wireModeRow(modeJoinBtns, (m) => (joinMode = m));
+
+// ---------- Đồ hoạ ----------
+const GFX_KEY = "phoenix25dGraphics";
+let gfxLevel = localStorage.getItem(GFX_KEY) || "high";
+gfxSelect.value = gfxLevel;
+gfxSelect.addEventListener("change", () => {
+  gfxLevel = gfxSelect.value;
+  localStorage.setItem(GFX_KEY, gfxLevel);
+  applyGraphics();
+});
 
 // ---------- Renderer / Scene ----------
 const renderer = new T.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.outputEncoding = T.sRGBEncoding;
 
 const scene = new T.Scene();
@@ -33,14 +86,39 @@ scene.fog = new T.Fog(0x16141c, 40, 95);
 const camera = new T.PerspectiveCamera(50, 1, 0.1, 300);
 const CAM_OFFSET = new T.Vector3(0, 34, 22); // camera nhìn chéo từ trên cao xuống — kiểu 2.5D
 
+const bloom = new Bloom(0.7, 0.75);
+let bloomOn = false;
+
+function applyGraphics() {
+  const level = gfxLevel;
+  const ratios = { low: 1, medium: 1.5, high: 2, ultra: 3 };
+  renderer.setPixelRatio(Math.min(ratios[level] || 2, window.devicePixelRatio || 1));
+
+  if (level === "low") {
+    renderer.shadowMap.enabled = false;
+    sun.castShadow = false;
+    bloomOn = false;
+  } else {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(level === "ultra" ? 2048 : 1024, level === "ultra" ? 2048 : 1024);
+    bloomOn = level === "high" || level === "ultra";
+  }
+  bloom.threshMat.uniforms.threshold.value = 0.75;
+  bloom.compositeMat.uniforms.strength.value = level === "ultra" ? 0.95 : 0.65;
+
+  resize();
+}
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  bloom.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
 }
 window.addEventListener("resize", resize);
-resize();
 
 // ---------- Môi trường ----------
 const ground = new T.Mesh(
@@ -48,12 +126,21 @@ const ground = new T.Mesh(
   new T.MeshStandardMaterial({ color: 0x2a2e38, roughness: 1 })
 );
 ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
 scene.add(ground);
 
 scene.add(new T.AmbientLight(0x8899bb, 0.7));
 const sun = new T.DirectionalLight(0xffeecc, 0.9);
 sun.position.set(20, 50, 10);
+sun.shadow.camera.left = -60;
+sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60;
+sun.shadow.camera.bottom = -60;
+sun.shadow.camera.far = 150;
+sun.shadow.bias = -0.0015;
 scene.add(sun);
+
+applyGraphics();
 
 const obstacleMeshes = [];
 function buildObstacles(list) {
@@ -63,6 +150,8 @@ function buildObstacles(list) {
       new T.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.9 })
     );
     mesh.position.set(o.x, 1.7, o.z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     scene.add(mesh);
     obstacleMeshes.push(o);
   }
@@ -76,9 +165,11 @@ function buildPlayerMesh(color) {
   const mat = new T.MeshStandardMaterial({ color });
   const cylinder = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 1.0, 10), mat);
   cylinder.position.y = 1.05;
+  cylinder.castShadow = true;
   group.add(cylinder);
   const topCap = new T.Mesh(new T.SphereGeometry(0.55, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
   topCap.position.y = 1.55;
+  topCap.castShadow = true;
   group.add(topCap);
   const bottomCap = new T.Mesh(new T.SphereGeometry(0.55, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat);
   bottomCap.position.y = 0.55;
@@ -90,10 +181,25 @@ function buildPlayerMesh(color) {
   return group;
 }
 
+function buildEnemyMesh() {
+  const group = new T.Group();
+  const mat = new T.MeshStandardMaterial({ color: 0x3a7d3a, emissive: 0x0b2b0b });
+  const body = new T.Mesh(new T.CylinderGeometry(0.5, 0.65, 1.3, 8), mat);
+  body.position.y = 0.9;
+  body.castShadow = true;
+  group.add(body);
+  const eyeMat = new T.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff0000, emissiveIntensity: 1.5 });
+  const eye = new T.Mesh(new T.SphereGeometry(0.12, 6, 6), eyeMat);
+  eye.position.set(0, 1.4, 0.45);
+  group.add(eye);
+  return group;
+}
+
 const myMesh = buildPlayerMesh(0x3ea6ff);
 scene.add(myMesh);
 
 const otherMeshes = new Map(); // id -> group
+const enemyMeshes = new Map(); // id -> group
 const bulletTracers = []; // { line, until }
 
 function spawnTracer(fromX, fromZ, dx, dz) {
@@ -111,11 +217,32 @@ function spawnTracer(fromX, fromZ, dx, dz) {
 // ---------- Trạng thái cục bộ ----------
 let myX = 0, myZ = 0, myFacing = 0;
 let myHp = 100, myAlive = true;
+let myWeapon = "pistol";
 const keys = new Set();
 let aimWorld = new T.Vector2(0, -1); // hướng ngắm trên mặt phẳng XZ (chuẩn hoá)
 
-window.addEventListener("keydown", (e) => keys.add(e.code));
+window.addEventListener("keydown", (e) => {
+  keys.add(e.code);
+  if (e.code === "Digit1") selectWeapon("pistol");
+  if (e.code === "Digit2") selectWeapon("rifle");
+  if (e.code === "Digit3") selectWeapon("shotgun");
+});
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+function selectWeapon(id) {
+  if (!net.weapons[id] || myWeapon === id) return;
+  myWeapon = id;
+  net.sendWeapon(id);
+  renderWeaponBar();
+}
+
+function renderWeaponBar() {
+  const order = ["pistol", "rifle", "shotgun"];
+  weaponBar.innerHTML = order
+    .filter((id) => net.weapons[id])
+    .map((id, i) => `<div class="slot ${id === myWeapon ? "active" : ""}">${i + 1}. ${net.weapons[id].name}</div>`)
+    .join("");
+}
 
 const groundPlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
 const raycaster = new T.Raycaster();
@@ -233,8 +360,17 @@ function pushKillfeed(text) {
   while (killfeed.children.length > 5) killfeed.removeChild(killfeed.firstChild);
 }
 
+let waveBannerTimer = null;
+function showWaveBanner(text) {
+  waveBanner.textContent = text;
+  waveBanner.classList.add("show");
+  clearTimeout(waveBannerTimer);
+  waveBannerTimer = setTimeout(() => waveBanner.classList.remove("show"), 2800);
+}
+
 function nameOf(id) {
   if (id === net.id) return "Bạn";
+  if (id === null || id === undefined) return "Quái vật";
   const p = net.players.get(id);
   return p ? p.name : "?";
 }
@@ -294,6 +430,15 @@ function frame(now) {
       if (!net.players.has(id)) { scene.remove(otherMeshes.get(id)); otherMeshes.delete(id); }
     }
 
+    for (const [id, e] of net.enemies) {
+      let mesh = enemyMeshes.get(id);
+      if (!mesh) { mesh = buildEnemyMesh(); scene.add(mesh); enemyMeshes.set(id, mesh); }
+      mesh.position.set(e.x, 0, e.z);
+    }
+    for (const id of [...enemyMeshes.keys()]) {
+      if (!net.enemies.has(id)) { scene.remove(enemyMeshes.get(id)); enemyMeshes.delete(id); }
+    }
+
     camera.position.set(myX + CAM_OFFSET.x, CAM_OFFSET.y, myZ + CAM_OFFSET.z);
     camera.lookAt(myX, 0, myZ);
 
@@ -306,7 +451,8 @@ function frame(now) {
     updateHud();
   }
 
-  renderer.render(scene, camera);
+  if (bloomOn) bloom.render(renderer, scene, camera);
+  else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
 
@@ -317,7 +463,7 @@ net.onShot = (id, dx, dz) => {
 };
 net.onKill = (victimId, byId, killerKills, victimDeaths) => {
   pushKillfeed(`💀 ${nameOf(byId)} đã hạ ${nameOf(victimId)}`);
-  if (victimId === net.id) { myAlive = false; }
+  if (victimId === net.id) myAlive = false;
 };
 net.onRespawn = (id, x, z, hp) => {
   if (id === net.id) { myX = x; myZ = z; myHp = hp; myAlive = true; }
@@ -327,21 +473,40 @@ net.onHit = (id, hp) => {
 };
 net.onJoin = (p) => pushKillfeed(`➕ ${p.name} đã vào đấu trường`);
 net.onLeave = (id) => pushKillfeed(`➖ ${nameOf(id)} đã rời đi`);
+net.onWave = (wave, state, extra) => {
+  if (state === "start") showWaveBanner(`🧟 ĐỢT ${wave} BẮT ĐẦU — ${extra.count} quái vật!`);
+  else if (state === "cleared") showWaveBanner(`✅ ĐÃ DỌN SẠCH ĐỢT ${wave}! Đợt sau tới sau ${Math.round((extra.nextWaveIn || 0) / 1000)}s`);
+};
+net.onEnemyDown = () => pushKillfeed("💥 Hạ gục 1 quái vật");
 
-// ---------- Khởi động ----------
-enterBtn.addEventListener("click", async () => {
-  const name = (nameInput.value || "Khách").trim().slice(0, 16) || "Khách";
+// ---------- Khởi động phiên chơi ----------
+async function startSession(connectFn) {
   statusEl.textContent = "Đang kết nối...";
-  enterBtn.disabled = true;
+  for (const b of [btnQuick, btnCreate, btnJoin]) b.disabled = true;
   try {
-    await net.connect(name);
+    await connectFn();
     buildObstacles(net.obstacles);
-    myX = net.me.x; myZ = net.me.z; myHp = net.me.hp; myAlive = net.me.alive;
+    myX = net.me.x; myZ = net.me.z; myHp = net.me.hp; myAlive = net.me.alive; myWeapon = net.me.weapon;
+    renderWeaponBar();
+    roomTag.textContent = `Phòng: ${net.code} · ${net.mode === "survival" ? "Sinh tồn 🧟" : "PvP ⚔️"}`;
     menu.style.display = "none";
     statusEl.textContent = "";
   } catch (err) {
     statusEl.textContent = "Lỗi: " + err.message;
-    enterBtn.disabled = false;
+  } finally {
+    for (const b of [btnQuick, btnCreate, btnJoin]) b.disabled = false;
   }
+}
+
+function currentName() {
+  return (nameInput.value || "Khách").trim().slice(0, 16) || "Khách";
+}
+
+btnQuick.addEventListener("click", () => startSession(() => net.quickPlay(currentName())));
+btnCreate.addEventListener("click", () => startSession(() => net.createRoom(currentName(), createMode)));
+btnJoin.addEventListener("click", () => {
+  const code = joinCode.value.trim();
+  if (!code) { statusEl.textContent = "Nhập mã phòng trước đã."; return; }
+  startSession(() => net.joinRoom(currentName(), code, joinMode));
 });
-nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") enterBtn.click(); });
+nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") btnQuick.click(); });
