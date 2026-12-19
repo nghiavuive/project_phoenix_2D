@@ -37,7 +37,11 @@ const joyStick = document.getElementById("joyStick");
 const aimPad = document.getElementById("aimPad");
 const fireBtn = document.getElementById("fireBtn");
 
-const IS_TOUCH = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+// Không đoán theo loại thiết bị nữa (matchMedia "pointer: coarse" từng báo sai,
+// khiến giao diện cảm ứng tự che mất canvas và chặn luôn chuột trên PC/laptop
+// có màn hình cảm ứng). Mặc định là chuột; chỉ chuyển sang điều khiển cảm ứng
+// khi thật sự có một cú CHẠM NGÓN TAY đầu tiên xảy ra.
+let IS_TOUCH = false;
 const net = new Net();
 let createMode = "pvp";
 let joinMode = "pvp";
@@ -204,13 +208,22 @@ scene.add(sun);
 applyGraphics();
 
 const obstacleMeshes = [];
+// Mỗi "kind" vật cản có chiều cao/màu riêng để bản đồ nhìn đa dạng hơn,
+// dù va chạm (w, d) vẫn do máy chủ quyết định y hệt nhau.
+const OBSTACLE_STYLES = {
+  bunker: { height: 4.2, color: 0x565b66, roughness: 0.85 },
+  wall: { height: 2.6, color: 0x5a4632, roughness: 0.95 },
+  crate: { height: 3.0, color: 0x6b4a2a, roughness: 0.8 },
+};
+
 function buildObstacles(list) {
   for (const o of list) {
+    const style = OBSTACLE_STYLES[o.kind] || OBSTACLE_STYLES.crate;
     const mesh = new T.Mesh(
-      new T.BoxGeometry(o.w, 3.4, o.d),
-      new T.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.9 })
+      new T.BoxGeometry(o.w, style.height, o.d),
+      new T.MeshStandardMaterial({ color: style.color, roughness: style.roughness })
     );
-    mesh.position.set(o.x, 1.7, o.z);
+    mesh.position.set(o.x, style.height / 2, o.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
@@ -393,7 +406,12 @@ function setAimFromScreen(clientX, clientY) {
   updateAimFromMouse();
 }
 
-if (IS_TOUCH) setupTouchControls();
+window.addEventListener("touchstart", function enableTouchMode() {
+  window.removeEventListener("touchstart", enableTouchMode);
+  if (IS_TOUCH) return;
+  IS_TOUCH = true;
+  setupTouchControls();
+}, { passive: true });
 
 // ---------- Va chạm vật cản đơn giản (chỉ cho người chơi của mình) ----------
 const PLAYER_R = 0.6;

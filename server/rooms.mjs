@@ -4,13 +4,26 @@ import { WEAPONS, DEFAULT_WEAPON, isValidWeapon } from "./weapons.mjs";
 
 export const ARENA_HALF = 42;
 export const OBSTACLES = [
-  { x: -14, z: 8, w: 6, d: 6 },
-  { x: 14, z: -8, w: 6, d: 6 },
-  { x: 0, z: 0, w: 5, d: 5 },
-  { x: -22, z: -18, w: 8, d: 4 },
-  { x: 22, z: 18, w: 8, d: 4 },
-  { x: -10, z: -24, w: 4, d: 8 },
-  { x: 10, z: 24, w: 4, d: 8 },
+  // Khối lớn giữa đấu trường — boongke trung tâm, nơi giao tranh chính
+  { x: 0, z: 0, w: 9, d: 9, kind: "bunker" },
+  // 4 khối vuông quanh boongke trung tâm — nơi núp gần
+  { x: -14, z: 8, w: 6, d: 6, kind: "crate" },
+  { x: 14, z: -8, w: 6, d: 6, kind: "crate" },
+  { x: -14, z: -8, w: 6, d: 6, kind: "crate" },
+  { x: 14, z: 8, w: 6, d: 6, kind: "crate" },
+  // Tường dài hẹp — che chắn khi băng qua khoảng trống
+  { x: -22, z: -18, w: 10, d: 3, kind: "wall" },
+  { x: 22, z: 18, w: 10, d: 3, kind: "wall" },
+  { x: -10, z: -28, w: 3, d: 10, kind: "wall" },
+  { x: 10, z: 28, w: 3, d: 10, kind: "wall" },
+  // Khối nhỏ rải rác gần biên — chỗ núp lẻ, không bịt kín đường đi
+  { x: -30, z: 6, w: 4, d: 4, kind: "crate" },
+  { x: 30, z: -6, w: 4, d: 4, kind: "crate" },
+  { x: 6, z: -30, w: 4, d: 4, kind: "crate" },
+  { x: -6, z: 30, w: 4, d: 4, kind: "crate" },
+  // 2 boongke phụ lệch về 2 góc còn lại, tạo thêm đường vòng
+  { x: -26, z: -26, w: 7, d: 7, kind: "bunker" },
+  { x: 26, z: 26, w: 7, d: 7, kind: "bunker" },
 ];
 
 const SPAWNS = [
