@@ -70,10 +70,19 @@ function buildObstacles(list) {
 
 // ---------- Nhân vật ----------
 function buildPlayerMesh(color) {
+  // CapsuleGeometry chỉ có từ Three.js r142 trở lên; CDN đang dùng r128 nên
+  // ghép thủ công trụ + 2 nửa cầu để có hình viên nang tương đương.
   const group = new T.Group();
-  const body = new T.Mesh(new T.CapsuleGeometry(0.55, 1.0, 4, 10), new T.MeshStandardMaterial({ color }));
-  body.position.y = 1.05;
-  group.add(body);
+  const mat = new T.MeshStandardMaterial({ color });
+  const cylinder = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 1.0, 10), mat);
+  cylinder.position.y = 1.05;
+  group.add(cylinder);
+  const topCap = new T.Mesh(new T.SphereGeometry(0.55, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  topCap.position.y = 1.55;
+  group.add(topCap);
+  const bottomCap = new T.Mesh(new T.SphereGeometry(0.55, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat);
+  bottomCap.position.y = 0.55;
+  group.add(bottomCap);
   const nose = new T.Mesh(new T.ConeGeometry(0.22, 0.6, 8), new T.MeshStandardMaterial({ color: 0xffffff }));
   nose.rotation.x = Math.PI / 2;
   nose.position.set(0, 1.05, 0.65);
