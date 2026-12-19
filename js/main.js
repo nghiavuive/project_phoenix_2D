@@ -121,13 +121,74 @@ function resize() {
 window.addEventListener("resize", resize);
 
 // ---------- Môi trường ----------
+// Vẽ lưới ô vuông lên texture canvas để nền đấu trường bớt trơ trọi,
+// đồng thời giúp người chơi ước lượng khoảng cách dễ hơn khi nhìn từ trên cao.
+function buildGroundTexture() {
+  const size = 512;
+  const cvs = document.createElement("canvas");
+  cvs.width = cvs.height = size;
+  const ctx = cvs.getContext("2d");
+  ctx.fillStyle = "#2a2e38";
+  ctx.fillRect(0, 0, size, size);
+  const cell = size / 16;
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 16; i++) {
+    ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, size); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(size, i * cell); ctx.stroke();
+  }
+  // Vài mảng cỏ/đất loang màu ngẫu nhiên cho đỡ phẳng lì
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = `rgba(${40 + Math.random() * 20},${44 + Math.random() * 20},${54 + Math.random() * 20},0.5)`;
+    const r = 10 + Math.random() * 30;
+    ctx.beginPath();
+    ctx.arc(Math.random() * size, Math.random() * size, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new T.CanvasTexture(cvs);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(6, 6);
+  tex.encoding = T.sRGBEncoding;
+  return tex;
+}
+
 const ground = new T.Mesh(
   new T.PlaneGeometry(200, 200),
-  new T.MeshStandardMaterial({ color: 0x2a2e38, roughness: 1 })
+  new T.MeshStandardMaterial({ map: buildGroundTexture(), roughness: 1 })
 );
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
+
+// Tường bao quanh đấu trường để không còn cảm giác trôi nổi giữa nền trống
+function buildArenaWalls(half) {
+  const h = 2.2, mat = new T.MeshStandardMaterial({ color: 0x3a3d48, roughness: 0.8 });
+  const sides = [
+    { x: 0, z: -half, w: half * 2 + 2, d: 1 },
+    { x: 0, z: half, w: half * 2 + 2, d: 1 },
+    { x: -half, z: 0, w: 1, d: half * 2 + 2 },
+    { x: half, z: 0, w: 1, d: half * 2 + 2 },
+  ];
+  for (const s of sides) {
+    const wall = new T.Mesh(new T.BoxGeometry(s.w, h, s.d), mat);
+    wall.position.set(s.x, h / 2, s.z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    scene.add(wall);
+  }
+}
+
+function buildDecor(half) {
+  const barrelMat = new T.MeshStandardMaterial({ color: 0x8a5a2a, roughness: 0.7 });
+  for (let i = 0; i < 16; i++) {
+    const x = (Math.random() * 2 - 1) * (half - 4);
+    const z = (Math.random() * 2 - 1) * (half - 4);
+    const barrel = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 1.1, 10), barrelMat);
+    barrel.position.set(x, 0.55, z);
+    barrel.castShadow = true;
+    scene.add(barrel);
+  }
+}
 
 scene.add(new T.AmbientLight(0x8899bb, 0.7));
 const sun = new T.DirectionalLight(0xffeecc, 0.9);
@@ -276,6 +337,7 @@ function updateAimFromMouse() {
 let joyVec = { x: 0, y: 0 };
 let joyTouchId = null;
 let aimTouchId = null;
+let fireTouchId = null;
 
 function setupTouchControls() {
   touchControls.classList.add("show");
@@ -294,31 +356,35 @@ function setupTouchControls() {
   }
   function endJoy() { joyTouchId = null; joyVec.x = 0; joyVec.y = 0; joyStick.style.transform = "translate(0,0)"; }
 
-  joyBase.addEventListener("touchstart", (e) => { joyTouchId = e.changedTouches[0].identifier; updateJoy(e.changedTouches[0]); e.preventDefault(); }, { passive: false });
+  // Dùng Pointer Events (không phải Touch Events) để vừa chạy trên điện thoại/máy
+  // tính bảng thật, vừa chạy được bằng chuột trên máy có màn hình cảm ứng (laptop
+  // 2-trong-1) — touchstart/touchend KHÔNG bắn khi click bằng chuột, gây ra lỗi
+  // "bấm BẮN/joystick không ăn gì" trên những máy đó.
+  joyBase.addEventListener("pointerdown", (e) => { joyTouchId = e.pointerId; updateJoy(e); e.preventDefault(); });
 
-  aimPad.addEventListener("touchstart", (e) => {
-    const t = e.changedTouches[0];
-    aimTouchId = t.identifier;
-    setAimFromScreen(t.clientX, t.clientY);
+  aimPad.addEventListener("pointerdown", (e) => {
+    aimTouchId = e.pointerId;
+    setAimFromScreen(e.clientX, e.clientY);
     e.preventDefault();
-  }, { passive: false });
-
-  window.addEventListener("touchmove", (e) => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === joyTouchId) { updateJoy(t); e.preventDefault(); }
-      if (t.identifier === aimTouchId) { setAimFromScreen(t.clientX, t.clientY); e.preventDefault(); }
-    }
-  }, { passive: false });
-
-  window.addEventListener("touchend", (e) => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === joyTouchId) endJoy();
-      if (t.identifier === aimTouchId) aimTouchId = null;
-    }
   });
 
-  fireBtn.addEventListener("touchstart", (e) => { firingHeld = true; e.preventDefault(); }, { passive: false });
-  fireBtn.addEventListener("touchend", (e) => { firingHeld = false; e.preventDefault(); });
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerId === joyTouchId) { updateJoy(e); e.preventDefault(); }
+    if (e.pointerId === aimTouchId) { setAimFromScreen(e.clientX, e.clientY); e.preventDefault(); }
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (e.pointerId === joyTouchId) endJoy();
+    if (e.pointerId === aimTouchId) aimTouchId = null;
+  });
+  window.addEventListener("pointercancel", (e) => {
+    if (e.pointerId === joyTouchId) endJoy();
+    if (e.pointerId === aimTouchId) aimTouchId = null;
+  });
+
+  fireBtn.addEventListener("pointerdown", (e) => { fireTouchId = e.pointerId; firingHeld = true; e.preventDefault(); });
+  window.addEventListener("pointerup", (e) => { if (e.pointerId === fireTouchId) { firingHeld = false; fireTouchId = null; } });
+  window.addEventListener("pointercancel", (e) => { if (e.pointerId === fireTouchId) { firingHeld = false; fireTouchId = null; } });
 }
 
 function setAimFromScreen(clientX, clientY) {
@@ -501,6 +567,8 @@ async function startSession(connectFn) {
   try {
     await connectFn();
     buildObstacles(net.obstacles);
+    buildArenaWalls(net.arenaHalf);
+    buildDecor(net.arenaHalf);
     myX = net.me.x; myZ = net.me.z; myHp = net.me.hp; myAlive = net.me.alive; myWeapon = net.me.weapon;
     renderWeaponBar();
     if (net.mode === "team") myMesh.userData.bodyMat.color.setHex(colorForPlayer(net.me.team));
