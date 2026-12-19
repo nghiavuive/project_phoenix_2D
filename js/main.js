@@ -205,6 +205,10 @@ sun.shadow.camera.far = 150;
 sun.shadow.bias = -0.0015;
 scene.add(sun);
 
+const DEMO_ARENA_HALF = 42; // khớp ARENA_HALF phía server — chỉ dùng để dựng cảnh nền menu
+buildArenaWalls(DEMO_ARENA_HALF);
+buildDecor(DEMO_ARENA_HALF);
+
 applyGraphics();
 
 const obstacleMeshes = [];
@@ -483,6 +487,14 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
 
+  if (!net.onReady) {
+    // Chưa vào trận: camera tự xoay quanh đấu trường demo làm nền động cho menu
+    const t = now * 0.00012;
+    const r = 30;
+    camera.position.set(Math.sin(t) * r, 24, Math.cos(t) * r);
+    camera.lookAt(0, 0, 0);
+  }
+
   if (net.onReady) {
     if (!IS_TOUCH) updateAimFromMouse();
 
@@ -584,9 +596,7 @@ async function startSession(connectFn) {
   for (const b of [btnQuick, btnCreate, btnJoin]) b.disabled = true;
   try {
     await connectFn();
-    buildObstacles(net.obstacles);
-    buildArenaWalls(net.arenaHalf);
-    buildDecor(net.arenaHalf);
+    buildObstacles(net.obstacles); // tường/thùng phuy trang trí đã dựng sẵn làm nền menu, không cần dựng lại
     myX = net.me.x; myZ = net.me.z; myHp = net.me.hp; myAlive = net.me.alive; myWeapon = net.me.weapon;
     renderWeaponBar();
     if (net.mode === "team") myMesh.userData.bodyMat.color.setHex(colorForPlayer(net.me.team));
