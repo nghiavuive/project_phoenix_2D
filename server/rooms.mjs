@@ -1,30 +1,9 @@
 // Phòng chơi "Phoenix 2.5D": bắn súng góc nhìn trên cao (twin-stick),
 // máy chủ giữ quyền quyết định về vị trí, phát đạn, sát thương, quái vật.
 import { WEAPONS, DEFAULT_WEAPON, isValidWeapon } from "./weapons.mjs";
+import { MAPS, DEFAULT_MAP, isValidMap } from "./maps.mjs";
 
 export const ARENA_HALF = 42;
-export const OBSTACLES = [
-  // Khối lớn giữa đấu trường — boongke trung tâm, nơi giao tranh chính
-  { x: 0, z: 0, w: 9, d: 9, kind: "bunker" },
-  // 4 khối vuông quanh boongke trung tâm — nơi núp gần
-  { x: -14, z: 8, w: 6, d: 6, kind: "crate" },
-  { x: 14, z: -8, w: 6, d: 6, kind: "crate" },
-  { x: -14, z: -8, w: 6, d: 6, kind: "crate" },
-  { x: 14, z: 8, w: 6, d: 6, kind: "crate" },
-  // Tường dài hẹp — che chắn khi băng qua khoảng trống
-  { x: -22, z: -18, w: 10, d: 3, kind: "wall" },
-  { x: 22, z: 18, w: 10, d: 3, kind: "wall" },
-  { x: -10, z: -28, w: 3, d: 10, kind: "wall" },
-  { x: 10, z: 28, w: 3, d: 10, kind: "wall" },
-  // Khối nhỏ rải rác gần biên — chỗ núp lẻ, không bịt kín đường đi
-  { x: -30, z: 6, w: 4, d: 4, kind: "crate" },
-  { x: 30, z: -6, w: 4, d: 4, kind: "crate" },
-  { x: 6, z: -30, w: 4, d: 4, kind: "crate" },
-  { x: -6, z: 30, w: 4, d: 4, kind: "crate" },
-  // 2 boongke phụ lệch về 2 góc còn lại, tạo thêm đường vòng
-  { x: -26, z: -26, w: 7, d: 7, kind: "bunker" },
-  { x: 26, z: 26, w: 7, d: 7, kind: "bunker" },
-];
 
 const SPAWNS = [
   [-36, -36], [36, 36], [-36, 36], [36, -36], [0, -38], [0, 38], [-38, 0], [38, 0],
@@ -73,9 +52,11 @@ function makeCode() {
 const VALID_MODES = new Set(["pvp", "survival", "team"]);
 
 export class Room {
-  constructor(code, mode, hub) {
+  constructor(code, mode, hub, mapId) {
     this.code = code;
     this.mode = VALID_MODES.has(mode) ? mode : "pvp"; // "pvp" | "survival" | "team"
+    this.mapId = isValidMap(mapId) ? mapId : DEFAULT_MAP;
+    this.obstacles = MAPS[this.mapId].obstacles;
     this.hub = hub;
     this.members = new Map(); // ws -> member
     this.nextId = 1;
@@ -114,8 +95,8 @@ export class Room {
     };
     this.members.set(ws, member);
     ws.send(JSON.stringify({
-      t: "welcome", id, code: this.code, mode: this.mode,
-      arenaHalf: ARENA_HALF, obstacles: OBSTACLES, weapons: WEAPONS,
+      t: "welcome", id, code: this.code, mode: this.mode, mapId: this.mapId, mapName: MAPS[this.mapId].name,
+      arenaHalf: ARENA_HALF, obstacles: this.obstacles, weapons: WEAPONS,
       you: this._publicOf(member),
     }));
     this._sendRoster(ws);
@@ -336,10 +317,10 @@ export class Hub {
     return null;
   }
 
-  createRoom(mode) {
+  createRoom(mode, mapId) {
     let code;
     do { code = makeCode(); } while (this.rooms.has(code));
-    const room = new Room(code, mode, this);
+    const room = new Room(code, mode, this, mapId);
     this.rooms.set(code, room);
     return room;
   }
@@ -349,7 +330,7 @@ export class Hub {
     if (!room) {
       let code;
       do { code = "Q" + makeCode(); } while (this.rooms.has(code));
-      room = new Room(code, "pvp", this);
+      room = new Room(code, "pvp", this, DEFAULT_MAP);
       this.rooms.set(code, room);
     }
     this.wsRoom.set(ws, room.code);
@@ -357,11 +338,11 @@ export class Hub {
     return room;
   }
 
-  joinByCode(ws, code, mode, name) {
+  joinByCode(ws, code, mode, name, mapId) {
     const normalized = String(code || "").toUpperCase().trim();
     let room = this.rooms.get(normalized);
     if (!room) {
-      room = new Room(normalized || makeCode(), mode, this);
+      room = new Room(normalized || makeCode(), mode, this, mapId);
       this.rooms.set(room.code, room);
     }
     this.wsRoom.set(ws, room.code);
@@ -385,8 +366,8 @@ export class Hub {
     try { msg = JSON.parse(raw); } catch { return; }
 
     if (msg.t === "quickJoin") { this.quickJoin(ws, msg.name); return; }
-    if (msg.t === "createRoom") { this.joinByCode(ws, makeCode(), msg.mode, msg.name); return; }
-    if (msg.t === "joinRoom") { this.joinByCode(ws, msg.code, msg.mode, msg.name); return; }
+    if (msg.t === "createRoom") { this.joinByCode(ws, makeCode(), msg.mode, msg.name, msg.mapId); return; }
+    if (msg.t === "joinRoom") { this.joinByCode(ws, msg.code, msg.mode, msg.name, msg.mapId); return; }
 
     const code = this.wsRoom.get(ws);
     const room = code && this.rooms.get(code);

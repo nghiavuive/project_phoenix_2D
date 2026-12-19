@@ -19,6 +19,7 @@ const btnBackFromJoin = document.getElementById("btnBackFromJoin");
 const btnCreate = document.getElementById("btnCreate");
 const btnJoin = document.getElementById("btnJoin");
 const joinCode = document.getElementById("joinCode");
+const mapSelect = document.getElementById("mapSelect");
 const gfxSelect = document.getElementById("gfxSelect");
 const modeCreateBtns = [document.getElementById("modeCreatePvp"), document.getElementById("modeCreateSurvival"), document.getElementById("modeCreateTeam")];
 const modeJoinBtns = [document.getElementById("modeJoinPvp"), document.getElementById("modeJoinSurvival"), document.getElementById("modeJoinTeam")];
@@ -601,7 +602,7 @@ async function startSession(connectFn) {
     renderWeaponBar();
     if (net.mode === "team") myMesh.userData.bodyMat.color.setHex(colorForPlayer(net.me.team));
     const modeLabel = net.mode === "survival" ? "Sinh tồn 🧟" : net.mode === "team" ? `Đội ${net.me.team === "red" ? "Đỏ 🔴" : "Xanh 🔵"}` : "PvP ⚔️";
-    roomTag.textContent = `Phòng: ${net.code} · ${modeLabel}`;
+    roomTag.textContent = `Phòng: ${net.code} · ${modeLabel} · ${net.mapName || ""}`;
     menu.style.display = "none";
     statusEl.textContent = "";
   } catch (err) {
@@ -616,7 +617,7 @@ function currentName() {
 }
 
 btnQuick.addEventListener("click", () => startSession(() => net.quickPlay(currentName())));
-btnCreate.addEventListener("click", () => startSession(() => net.createRoom(currentName(), createMode)));
+btnCreate.addEventListener("click", () => startSession(() => net.createRoom(currentName(), createMode, mapSelect.value)));
 btnJoin.addEventListener("click", () => {
   const code = joinCode.value.trim();
   if (!code) { statusEl.textContent = "Nhập mã phòng trước đã."; return; }

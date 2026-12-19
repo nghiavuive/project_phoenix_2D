@@ -51,17 +51,17 @@ export class Net {
     return p;
   }
 
-  async createRoom(name, mode) {
+  async createRoom(name, mode, mapId) {
     await this._open();
     const p = this._waitWelcome();
-    this.ws.send(JSON.stringify({ t: "createRoom", name, mode }));
+    this.ws.send(JSON.stringify({ t: "createRoom", name, mode, mapId }));
     return p;
   }
 
-  async joinRoom(name, code, mode) {
+  async joinRoom(name, code, mode, mapId) {
     await this._open();
     const p = this._waitWelcome();
-    this.ws.send(JSON.stringify({ t: "joinRoom", name, code, mode }));
+    this.ws.send(JSON.stringify({ t: "joinRoom", name, code, mode, mapId }));
     return p;
   }
 
@@ -71,6 +71,8 @@ export class Net {
         this.id = m.id;
         this.code = m.code;
         this.mode = m.mode;
+        this.mapId = m.mapId;
+        this.mapName = m.mapName;
         this.arenaHalf = m.arenaHalf;
         this.obstacles = m.obstacles;
         this.weapons = m.weapons;
