@@ -20,8 +20,8 @@ const btnCreate = document.getElementById("btnCreate");
 const btnJoin = document.getElementById("btnJoin");
 const joinCode = document.getElementById("joinCode");
 const gfxSelect = document.getElementById("gfxSelect");
-const modeCreateBtns = [document.getElementById("modeCreatePvp"), document.getElementById("modeCreateSurvival")];
-const modeJoinBtns = [document.getElementById("modeJoinPvp"), document.getElementById("modeJoinSurvival")];
+const modeCreateBtns = [document.getElementById("modeCreatePvp"), document.getElementById("modeCreateSurvival"), document.getElementById("modeCreateTeam")];
+const modeJoinBtns = [document.getElementById("modeJoinPvp"), document.getElementById("modeJoinSurvival"), document.getElementById("modeJoinTeam")];
 
 const hpBar = document.getElementById("hp-bar");
 const hpText = document.getElementById("hp-text");
@@ -178,7 +178,13 @@ function buildPlayerMesh(color) {
   nose.rotation.x = Math.PI / 2;
   nose.position.set(0, 1.05, 0.65);
   group.add(nose);
+  group.userData.bodyMat = mat; // để đổi màu đội sau khi biết team
   return group;
+}
+
+function colorForPlayer(team) {
+  if (net.mode !== "team") return team === "me" ? 0x3ea6ff : 0xff5050;
+  return team === "red" ? 0xe34b4b : 0x4b8ee3;
 }
 
 function buildEnemyMesh() {
@@ -344,11 +350,19 @@ function updateHud() {
   hpText.textContent = `${Math.max(0, myHp)} / 100`;
   deadBanner.classList.toggle("show", !myAlive);
 
-  const rows = net.scoreboard().slice(0, 8).map((p) => {
+  const board = net.scoreboard();
+  let header = "";
+  if (net.mode === "team") {
+    const redKills = board.filter((p) => p.team === "red").reduce((s, p) => s + (p.kills || 0), 0);
+    const blueKills = board.filter((p) => p.team === "blue").reduce((s, p) => s + (p.kills || 0), 0);
+    header = `<div class="row"><span>🔴 Đội Đỏ</span><span>${redKills}</span></div><div class="row"><span>🔵 Đội Xanh</span><span>${blueKills}</span></div><hr class="sep" style="margin:6px 0">`;
+  }
+  const rows = board.slice(0, 8).map((p) => {
     const name = p.id === net.id ? `${p.name || "Bạn"} (bạn)` : (p.name || "?");
-    return `<div class="row"><span>${name}</span><span>${p.kills || 0}/${p.deaths || 0}</span></div>`;
+    const tag = net.mode === "team" ? (p.team === "red" ? "🔴 " : "🔵 ") : "";
+    return `<div class="row"><span>${tag}${name}</span><span>${p.kills || 0}/${p.deaths || 0}</span></div>`;
   });
-  scoreList.innerHTML = rows.join("");
+  scoreList.innerHTML = header + rows.join("");
 }
 
 function pushKillfeed(text) {
@@ -421,7 +435,8 @@ function frame(now) {
 
     for (const [id, p] of net.players) {
       let mesh = otherMeshes.get(id);
-      if (!mesh) { mesh = buildPlayerMesh(0xff5050); scene.add(mesh); otherMeshes.set(id, mesh); }
+      if (!mesh) { mesh = buildPlayerMesh(colorForPlayer(p.team)); scene.add(mesh); otherMeshes.set(id, mesh); }
+      else if (net.mode === "team") mesh.userData.bodyMat.color.setHex(colorForPlayer(p.team));
       mesh.position.set(p.x, 0, p.z);
       mesh.rotation.y = p.facing || 0;
       mesh.visible = p.alive !== false;
@@ -488,7 +503,9 @@ async function startSession(connectFn) {
     buildObstacles(net.obstacles);
     myX = net.me.x; myZ = net.me.z; myHp = net.me.hp; myAlive = net.me.alive; myWeapon = net.me.weapon;
     renderWeaponBar();
-    roomTag.textContent = `Phòng: ${net.code} · ${net.mode === "survival" ? "Sinh tồn 🧟" : "PvP ⚔️"}`;
+    if (net.mode === "team") myMesh.userData.bodyMat.color.setHex(colorForPlayer(net.me.team));
+    const modeLabel = net.mode === "survival" ? "Sinh tồn 🧟" : net.mode === "team" ? `Đội ${net.me.team === "red" ? "Đỏ 🔴" : "Xanh 🔵"}` : "PvP ⚔️";
+    roomTag.textContent = `Phòng: ${net.code} · ${modeLabel}`;
     menu.style.display = "none";
     statusEl.textContent = "";
   } catch (err) {

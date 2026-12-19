@@ -167,7 +167,7 @@ export class Net {
 
   scoreboard() {
     const list = [...this.players.values()];
-    if (this.me) list.push({ id: this.id, name: "Bạn", kills: this.me.kills, deaths: this.me.deaths });
+    if (this.me) list.push({ id: this.id, name: "Bạn", kills: this.me.kills, deaths: this.me.deaths, team: this.me.team });
     return list.sort((a, b) => (b.kills || 0) - (a.kills || 0));
   }
 }

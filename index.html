@@ -30,8 +30,8 @@
   #menu button.ghost:hover { background: #3a2c40; }
   #menu .status { margin-top: 8px; font-size: 12px; color: #a77; min-height: 16px; }
   #menu .sep { border: none; border-top: 1px solid #442; margin: 14px 0; }
-  #menu .modeRow { display: flex; gap: 8px; margin-bottom: 10px; }
-  #menu .modeRow button { margin-bottom: 0; flex: 1; background: #2a2030; }
+  #menu .modeRow { display: flex; gap: 6px; margin-bottom: 10px; }
+  #menu .modeRow button { margin-bottom: 0; flex: 1; background: #2a2030; padding: 10px 4px; font-size: 12px; }
   #menu .modeRow button.active { background: #d1491f; }
   #menu label.gfx { display: block; text-align: left; font-size: 12px; color: #c99; margin: 10px 0 6px; }
   #menu select {
@@ -135,6 +135,7 @@
         <div class="modeRow">
           <button id="modeCreatePvp" class="active" data-mode="pvp">⚔️ PvP</button>
           <button id="modeCreateSurvival" data-mode="survival">🧟 Sinh tồn</button>
+          <button id="modeCreateTeam" data-mode="team">🔴🔵 Đội</button>
         </div>
         <button id="btnCreate">TẠO PHÒNG</button>
         <button id="btnBackFromCreate" class="ghost">← Quay lại</button>
@@ -145,6 +146,7 @@
         <div class="modeRow">
           <button id="modeJoinPvp" class="active" data-mode="pvp">⚔️ PvP</button>
           <button id="modeJoinSurvival" data-mode="survival">🧟 Sinh tồn</button>
+          <button id="modeJoinTeam" data-mode="team">🔴🔵 Đội</button>
         </div>
         <button id="btnJoin">VÀO PHÒNG</button>
         <button id="btnBackFromJoin" class="ghost">← Quay lại</button>

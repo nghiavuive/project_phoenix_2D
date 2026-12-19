@@ -17,6 +17,12 @@ const SPAWNS = [
   [-36, -36], [36, 36], [-36, 36], [36, -36], [0, -38], [0, 38], [-38, 0], [38, 0],
 ];
 
+// Đội Xanh-Đỏ: xuất phát ở 2 phía đối diện nhau của đấu trường
+const TEAM_SPAWNS = {
+  red: [[-36, -36], [36, -36], [0, -38], [-20, -30], [20, -30]],
+  blue: [[-36, 36], [36, 36], [0, 38], [-20, 30], [20, 30]],
+};
+
 const MAX_HP = 100;
 const POSE_MAX_STEP = 14;       // chống dạy vị trí (1 lần gửi không được nhảy quá xa)
 const RESPAWN_DELAY = 2200;
@@ -33,8 +39,9 @@ const ENEMY_CONTACT_DMG = 10;
 const ENEMY_CONTACT_COOLDOWN = 900;
 const WAVE_INTERMISSION = 6000;
 
-function randSpawn() {
-  const [x, z] = SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
+function randSpawn(team) {
+  const list = team ? TEAM_SPAWNS[team] : SPAWNS;
+  const [x, z] = list[Math.floor(Math.random() * list.length)];
   return { x, z };
 }
 
@@ -50,10 +57,12 @@ function makeCode() {
   return s;
 }
 
+const VALID_MODES = new Set(["pvp", "survival", "team"]);
+
 export class Room {
   constructor(code, mode, hub) {
     this.code = code;
-    this.mode = mode === "survival" ? "survival" : "pvp"; // "pvp" | "survival"
+    this.mode = VALID_MODES.has(mode) ? mode : "pvp"; // "pvp" | "survival" | "team"
     this.hub = hub;
     this.members = new Map(); // ws -> member
     this.nextId = 1;
@@ -70,9 +79,17 @@ export class Room {
     return this.members.size;
   }
 
+  _assignTeam() {
+    let red = 0, blue = 0;
+    for (const m of this.members.values()) { if (m.team === "red") red++; else if (m.team === "blue") blue++; }
+    if (red === blue) return Math.random() < 0.5 ? "red" : "blue";
+    return red < blue ? "red" : "blue";
+  }
+
   join(ws, name) {
     const id = "p" + this.nextId++;
-    const spawn = randSpawn();
+    const team = this.mode === "team" ? this._assignTeam() : null;
+    const spawn = randSpawn(team);
     const member = {
       id, name: (name || "Khách").slice(0, 16) || "Khách",
       x: spawn.x, z: spawn.z, facing: 0,
@@ -80,6 +97,7 @@ export class Room {
       kills: 0, deaths: 0,
       weapon: DEFAULT_WEAPON,
       lastShotAt: 0,
+      team,
     };
     this.members.set(ws, member);
     ws.send(JSON.stringify({
@@ -100,7 +118,7 @@ export class Room {
   }
 
   _publicOf(m) {
-    return { id: m.id, name: m.name, x: m.x, z: m.z, facing: m.facing, hp: m.hp, alive: m.alive, kills: m.kills, deaths: m.deaths, weapon: m.weapon };
+    return { id: m.id, name: m.name, x: m.x, z: m.z, facing: m.facing, hp: m.hp, alive: m.alive, kills: m.kills, deaths: m.deaths, weapon: m.weapon, team: m.team || null };
   }
 
   _sendRoster(ws) {
@@ -158,6 +176,7 @@ export class Room {
     let best = null, bestT = Infinity;
     for (const other of this.members.values()) {
       if (other === member || !other.alive) continue;
+      if (this.mode === "team" && other.team === member.team) continue; // cấm bắn đồng đội
       const rx = other.x - member.x, rz = other.z - member.z;
       const proj = rx * ndx + rz * ndz;
       if (proj < 0 || proj > weapon.range) continue;
@@ -200,7 +219,7 @@ export class Room {
   tick(dt, now) {
     for (const member of this.members.values()) {
       if (!member.alive && member.respawnAt && now >= member.respawnAt) {
-        const spawn = randSpawn();
+        const spawn = randSpawn(member.team);
         member.x = spawn.x;
         member.z = spawn.z;
         member.hp = MAX_HP;
